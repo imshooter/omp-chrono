@@ -1,7 +1,6 @@
 #pragma once
 
-#include <sdk.hpp>
-#include <Server/Components/Pawn/pawn.hpp>
+#include "amx.hpp"
 
 #include <chrono>
 #include <cstdint>
@@ -49,20 +48,29 @@ extern const char* const WeekdayNames[7];
 extern const char* const MonthNames[12];
 
 /**
- * @brief      Gives the Pawn component, whose scripts the natives read.
+ * @brief      How much a line of the log matters.
  */
-void attach(IPawnComponent* pawn);
+enum class Log {
+	Info,
+	Warning,
+	Error
+};
+
+/**
+ * @brief      Writes a line to the log of the server, with the arguments of `printf`.
+ */
+void log(Log level, const char* format, ...);
 
 /**
  * @brief      Adds the natives to a script.
  */
-void registerNatives(IPawnScript& script);
+void registerNatives(AMX* amx);
 
 /**
  * @brief      Reads the time zones and keeps the one the config names, the zone of
  *             the machine for an empty name, or UTC when neither is found.
  */
-void load(ICore& core, StringView name);
+void load(std::string_view name);
 
 /**
  * @brief      The zone of the server, `nullptr` for UTC when the machine has no

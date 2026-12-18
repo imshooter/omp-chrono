@@ -1,10 +1,16 @@
-#include <open.mp>
+#if defined SAMP_TEST
+    #include <a_samp>
+#else
+    #include <open.mp>
+#endif
 #include <chrono>
 
 /**
- * Runtime test of the Chrono component. Its server runs with
- * `"chrono": { "time_zone": "Europe/London" }`, an hour ahead of UTC in
- * June 2018.
+ * Runtime test of Chrono. Its server runs with
+ * `"chrono": { "time_zone": "Europe/London" }`, or on SA-MP with
+ * `time_zone Europe/London` in `scriptfiles/chrono/config.cfg`, an hour ahead
+ * of UTC in June 2018. Built with `SAMP_TEST=1`, it takes the includes of
+ * SA-MP.
  */
 
 #define TEST_TIME (Timestamp:1527929232)

@@ -20,6 +20,7 @@ FetchContent_MakeAvailable(omp-sdk pawn)
 
 add_library(Chrono SHARED
 	src/main.cpp
+	src/amx.cpp
 	src/natives.cpp
 	src/zones.cpp
 	src/format.cpp
@@ -40,6 +41,7 @@ target_compile_definitions(Chrono PRIVATE
 	COMPONENT_VERSION="${PROJECT_VERSION}"
 )
 if(WIN32)
+	target_sources(Chrono PRIVATE src/plugin.def)
 	target_compile_definitions(Chrono PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX _CRT_SECURE_NO_WARNINGS)
 endif()
 if(MSVC)

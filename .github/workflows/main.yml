@@ -53,6 +53,12 @@ jobs:
             echo "ERROR: Chrono.so needs the libstdc++ of the system."
             exit 1
           fi
+          for export in ComponentEntryPoint Supports Load Unload AmxLoad AmxUnload; do
+            if ! nm -D --defined-only build/Chrono.so | grep -q " $export$"; then
+              echo "ERROR: Chrono.so does not export $export."
+              exit 1
+            fi
+          done
 
       - name: Prepare the Linux build
         run: |
@@ -61,12 +67,24 @@ jobs:
           cp include/chrono.inc dist/qawno/include/
           cp LICENSE dist/LICENSE.txt
           cp LICENSE-pawn-chrono dist/LICENSE-pawn-chrono.txt
+          mkdir -p dist-samp/plugins dist-samp/pawno/include
+          cp build/Chrono.so dist-samp/plugins/
+          cp include/chrono.inc dist-samp/pawno/include/
+          cp LICENSE dist-samp/LICENSE.txt
+          cp LICENSE-pawn-chrono dist-samp/LICENSE-pawn-chrono.txt
 
       - name: Upload the Linux build
         uses: actions/upload-artifact@v4
         with:
           name: Chrono-linux-x86
           path: dist/
+          if-no-files-found: error
+
+      - name: Upload the Linux build for SA-MP
+        uses: actions/upload-artifact@v4
+        with:
+          name: Chrono-samp-linux-x86
+          path: dist-samp/
           if-no-files-found: error
           retention-days: 14
 

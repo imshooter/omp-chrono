@@ -63,14 +63,14 @@ const Period& periodOf(const time_zone* zone, sys_seconds time) {
 
 }
 
-void load(ICore& core, StringView name) {
+void load(std::string_view name) {
 	Zones& z = zones();
-	std::string wanted(name.data(), name.size());
+	std::string wanted(name);
 
 	try {
 		static_cast<void>(std::chrono::get_tzdb());
 	} catch (const std::exception& error) {
-		core.logLn(LogLevel::Error, "Chrono " COMPONENT_VERSION " cannot read the time zones of this machine (%s), so it keeps time in UTC.", error.what());
+		log(Log::Error, "Chrono " COMPONENT_VERSION " cannot read the time zones of this machine (%s), so it keeps time in UTC.", error.what());
 		z.server = nullptr;
 
 		return;
@@ -79,15 +79,15 @@ void load(ICore& core, StringView name) {
 	std::optional<const time_zone*> zone = wanted.empty() ? machineZone() : locateZone(wanted);
 
 	if (!zone && wanted.empty()) {
-		core.logLn(LogLevel::Warning, "Chrono " COMPONENT_VERSION " cannot tell the time zone of this machine, so it keeps time in UTC.");
+		log(Log::Warning, "Chrono " COMPONENT_VERSION " cannot tell the time zone of this machine, so it keeps time in UTC.");
 		zone = locateZone("UTC");
 	} else if (!zone) {
-		core.logLn(LogLevel::Error, "Chrono " COMPONENT_VERSION " knows no time zone \"%s\", so it keeps time in UTC.", wanted.c_str());
+		log(Log::Error, "Chrono " COMPONENT_VERSION " knows no time zone \"%s\", so it keeps time in UTC.", wanted.c_str());
 		zone = locateZone("UTC");
 	}
 
 	z.server = zone ? *zone : nullptr;
-	core.printLn("Chrono " COMPONENT_VERSION " keeps time in %s.", z.server != nullptr ? std::string(z.server->name()).c_str() : "UTC");
+	log(Log::Info, "Chrono " COMPONENT_VERSION " keeps time in %s.", z.server != nullptr ? std::string(z.server->name()).c_str() : "UTC");
 }
 
 const time_zone* serverZone() {

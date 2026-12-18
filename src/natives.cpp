@@ -11,12 +11,10 @@ namespace {
 using std::chrono::year_month;
 using std::chrono::year_month_day;
 
+/**
+ * Text read from and written to scripts, kept for its room.
+ */
 struct Scripts {
-	IPawnComponent* pawn = nullptr;
-
-	/**
-	 * Text read from and written to scripts, kept for its room.
-	 */
 	std::string input;
 	std::string format;
 	std::string output;
@@ -27,12 +25,6 @@ Scripts& scripts() {
 	return instance;
 }
 
-IPawnScript* scriptOf(AMX* amx) {
-	Scripts& s = scripts();
-
-	return s.pawn != nullptr ? s.pawn->getScript(amx) : nullptr;
-}
-
 int arguments(const cell* params) {
 	return int(params[0] / cell(sizeof(cell)));
 }
@@ -40,36 +32,36 @@ int arguments(const cell* params) {
 /**
  * Reads a string of a script into `out`, which keeps its room between calls.
  */
-std::string& readString(IPawnScript& script, cell address, std::string& out) {
+std::string& readString(AMX* amx, cell address, std::string& out) {
 	cell* text = nullptr;
 	int length = 0;
 	out.clear();
 
-	if (script.GetAddr(address, &text) != AMX_ERR_NONE || script.StrLen(text, &length) != AMX_ERR_NONE) {
+	if (amx::GetAddr(amx, address, &text) != AMX_ERR_NONE || amx::StrLen(text, &length) != AMX_ERR_NONE) {
 		return out;
 	}
 
 	out.resize(size_t(length) + 1);
-	script.GetString(out.data(), text, false, out.size());
+	amx::GetString(out.data(), text, 0, out.size());
 	out.resize(size_t(length));
 
 	return out;
 }
 
-bool writeString(IPawnScript& script, cell address, cell size, const std::string& text) {
+bool writeString(AMX* amx, cell address, cell size, const std::string& text) {
 	cell* out = nullptr;
 
-	if (size <= 0 || script.GetAddr(address, &out) != AMX_ERR_NONE) {
+	if (size <= 0 || amx::GetAddr(amx, address, &out) != AMX_ERR_NONE) {
 		return false;
 	}
 
-	return script.SetString(out, StringView(text.data(), text.size()), false, false, size_t(size)) == AMX_ERR_NONE;
+	return amx::SetString(out, text.c_str(), 0, 0, size_t(size)) == AMX_ERR_NONE;
 }
 
-bool writeCell(IPawnScript& script, cell address, cell value) {
+bool writeCell(AMX* amx, cell address, cell value) {
 	cell* out = nullptr;
 
-	if (script.GetAddr(address, &out) != AMX_ERR_NONE) {
+	if (amx::GetAddr(amx, address, &out) != AMX_ERR_NONE) {
 		return false;
 	}
 
@@ -82,12 +74,12 @@ bool writeCell(IPawnScript& script, cell address, cell value) {
  * The zone a script names at `index`, or the zone of the server when it names
  * none or leaves it out, as scripts built for pawn-chrono do.
  */
-std::optional<const time_zone*> zoneOf(IPawnScript& script, const cell* params, int index) {
+std::optional<const time_zone*> zoneOf(AMX* amx, const cell* params, int index) {
 	if (arguments(params) < index) {
 		return serverZone();
 	}
 
-	return findZone(readString(script, params[index], scripts().input));
+	return findZone(readString(amx, params[index], scripts().input));
 }
 
 cell timestampOf(sys_seconds time) {
@@ -119,111 +111,102 @@ cell AMX_NATIVE_CALL Now(AMX* amx, const cell* params) {
 
 cell AMX_NATIVE_CALL TimeFormat(AMX* amx, const cell* params) {
 	Scripts& s = scripts();
-	IPawnScript* script = scriptOf(amx);
 
-	if (script == nullptr || arguments(params) < 4) {
+	if (arguments(params) < 4) {
 		return 0;
 	}
 
-	std::optional<const time_zone*> zone = zoneOf(*script, params, 5);
+	std::optional<const time_zone*> zone = zoneOf(amx, params, 5);
 
-	if (!zone || !formatTime(*zone, sys_seconds(seconds(params[1])), readString(*script, params[2], s.format), s.output)) {
+	if (!zone || !formatTime(*zone, sys_seconds(seconds(params[1])), readString(amx, params[2], s.format), s.output)) {
 		return 0;
 	}
 
-	return writeString(*script, params[3], params[4], s.output);
+	return writeString(amx, params[3], params[4], s.output);
 }
 
 cell AMX_NATIVE_CALL TimeParse(AMX* amx, const cell* params) {
 	Scripts& s = scripts();
-	IPawnScript* script = scriptOf(amx);
 
-	if (script == nullptr || arguments(params) < 3) {
+	if (arguments(params) < 3) {
 		return 0;
 	}
 
-	std::optional<const time_zone*> zone = zoneOf(*script, params, 4);
+	std::optional<const time_zone*> zone = zoneOf(amx, params, 4);
 
 	if (!zone) {
 		return 0;
 	}
 
-	std::optional<sys_seconds> time = parseTime(readString(*script, params[1], s.input), readString(*script, params[2], s.format), *zone);
+	std::optional<sys_seconds> time = parseTime(readString(amx, params[1], s.input), readString(amx, params[2], s.format), *zone);
 	cell timestamp = time ? timestampOf(*time) : InvalidTimestamp;
 
-	return timestamp != InvalidTimestamp && writeCell(*script, params[3], timestamp);
+	return timestamp != InvalidTimestamp && writeCell(amx, params[3], timestamp);
 }
 
 cell AMX_NATIVE_CALL DurationParse(AMX* amx, const cell* params) {
 	Scripts& s = scripts();
-	IPawnScript* script = scriptOf(amx);
 	int64_t total = 0;
 
-	if (script == nullptr || arguments(params) < 2 || !parseDuration(readString(*script, params[1], s.input), total) || total > std::numeric_limits<cell>::max()) {
+	if (arguments(params) < 2 || !parseDuration(readString(amx, params[1], s.input), total) || total > std::numeric_limits<cell>::max()) {
 		return 0;
 	}
 
-	return writeCell(*script, params[2], cell(total));
+	return writeCell(amx, params[2], cell(total));
 }
 
 cell AMX_NATIVE_CALL DurationParseSeconds(AMX* amx, const cell* params) {
 	Scripts& s = scripts();
-	IPawnScript* script = scriptOf(amx);
 	int64_t total = 0;
 
-	if (script == nullptr || arguments(params) < 2 || !parseDuration(readString(*script, params[1], s.input), total) || total / 1000 > std::numeric_limits<cell>::max()) {
+	if (arguments(params) < 2 || !parseDuration(readString(amx, params[1], s.input), total) || total / 1000 > std::numeric_limits<cell>::max()) {
 		return 0;
 	}
 
-	return writeCell(*script, params[2], cell(total / 1000));
+	return writeCell(amx, params[2], cell(total / 1000));
 }
 
 cell AMX_NATIVE_CALL DurationFormat(AMX* amx, const cell* params) {
 	Scripts& s = scripts();
-	IPawnScript* script = scriptOf(amx);
 
-	if (script == nullptr || arguments(params) < 3) {
+	if (arguments(params) < 3) {
 		return 0;
 	}
 
-	std::string_view format = arguments(params) >= 4 ? std::string_view(readString(*script, params[4], s.format)) : std::string_view();
+	std::string_view format = arguments(params) >= 4 ? std::string_view(readString(amx, params[4], s.format)) : std::string_view();
 
 	if (!formatDuration(params[1], format, s.output)) {
 		return 0;
 	}
 
-	return writeString(*script, params[2], params[3], s.output);
+	return writeString(amx, params[2], params[3], s.output);
 }
 
 cell AMX_NATIVE_CALL GetTimestampDate(AMX* amx, const cell* params) {
-	IPawnScript* script = scriptOf(amx);
-
-	if (script == nullptr || arguments(params) < 4) {
+	if (arguments(params) < 4) {
 		return 0;
 	}
 
-	std::optional<const time_zone*> zone = zoneOf(*script, params, 5);
+	std::optional<const time_zone*> zone = zoneOf(amx, params, 5);
 
 	if (!zone) {
 		return 0;
 	}
 
 	year_month_day date(std::chrono::floor<days>(toLocal(*zone, sys_seconds(seconds(params[1])))));
-	bool year = writeCell(*script, params[2], cell(int(date.year())));
-	bool month = writeCell(*script, params[3], cell(unsigned(date.month())));
-	bool day = writeCell(*script, params[4], cell(unsigned(date.day())));
+	bool year = writeCell(amx, params[2], cell(int(date.year())));
+	bool month = writeCell(amx, params[3], cell(unsigned(date.month())));
+	bool day = writeCell(amx, params[4], cell(unsigned(date.day())));
 
 	return year && month && day;
 }
 
 cell AMX_NATIVE_CALL GetTimestampTime(AMX* amx, const cell* params) {
-	IPawnScript* script = scriptOf(amx);
-
-	if (script == nullptr || arguments(params) < 4) {
+	if (arguments(params) < 4) {
 		return 0;
 	}
 
-	std::optional<const time_zone*> zone = zoneOf(*script, params, 5);
+	std::optional<const time_zone*> zone = zoneOf(amx, params, 5);
 
 	if (!zone) {
 		return 0;
@@ -231,21 +214,19 @@ cell AMX_NATIVE_CALL GetTimestampTime(AMX* amx, const cell* params) {
 
 	local_seconds local = toLocal(*zone, sys_seconds(seconds(params[1])));
 	std::chrono::hh_mm_ss<seconds> time(local - std::chrono::floor<days>(local));
-	bool hour = writeCell(*script, params[2], cell(time.hours().count()));
-	bool minute = writeCell(*script, params[3], cell(time.minutes().count()));
-	bool second = writeCell(*script, params[4], cell(time.seconds().count()));
+	bool hour = writeCell(amx, params[2], cell(time.hours().count()));
+	bool minute = writeCell(amx, params[3], cell(time.minutes().count()));
+	bool second = writeCell(amx, params[4], cell(time.seconds().count()));
 
 	return hour && minute && second;
 }
 
 cell AMX_NATIVE_CALL GetTimestampWeekday(AMX* amx, const cell* params) {
-	IPawnScript* script = scriptOf(amx);
-
-	if (script == nullptr || arguments(params) < 1) {
+	if (arguments(params) < 1) {
 		return -1;
 	}
 
-	std::optional<const time_zone*> zone = zoneOf(*script, params, 2);
+	std::optional<const time_zone*> zone = zoneOf(amx, params, 2);
 
 	if (!zone) {
 		return -1;
@@ -255,13 +236,11 @@ cell AMX_NATIVE_CALL GetTimestampWeekday(AMX* amx, const cell* params) {
 }
 
 cell AMX_NATIVE_CALL MakeTimestamp(AMX* amx, const cell* params) {
-	IPawnScript* script = scriptOf(amx);
-
-	if (script == nullptr || arguments(params) < 3) {
+	if (arguments(params) < 3) {
 		return InvalidTimestamp;
 	}
 
-	std::optional<const time_zone*> zone = zoneOf(*script, params, 7);
+	std::optional<const time_zone*> zone = zoneOf(amx, params, 7);
 	std::optional<year_month> month = monthOf(int64_t(params[1]) * 12 + int64_t(params[2]) - 1);
 
 	if (!zone || !month) {
@@ -278,13 +257,11 @@ cell AMX_NATIVE_CALL MakeTimestamp(AMX* amx, const cell* params) {
 }
 
 cell AMX_NATIVE_CALL AddTimestampMonths(AMX* amx, const cell* params) {
-	IPawnScript* script = scriptOf(amx);
-
-	if (script == nullptr || arguments(params) < 2) {
+	if (arguments(params) < 2) {
 		return InvalidTimestamp;
 	}
 
-	std::optional<const time_zone*> zone = zoneOf(*script, params, 3);
+	std::optional<const time_zone*> zone = zoneOf(amx, params, 3);
 
 	if (!zone) {
 		return InvalidTimestamp;
@@ -305,13 +282,11 @@ cell AMX_NATIVE_CALL AddTimestampMonths(AMX* amx, const cell* params) {
 }
 
 cell AMX_NATIVE_CALL SetChronoTimeZone(AMX* amx, const cell* params) {
-	IPawnScript* script = scriptOf(amx);
-
-	if (script == nullptr || arguments(params) < 1) {
+	if (arguments(params) < 1) {
 		return 0;
 	}
 
-	std::string& name = readString(*script, params[1], scripts().input);
+	std::string& name = readString(amx, params[1], scripts().input);
 	std::optional<const time_zone*> zone = name.empty() ? machineZone() : findZone(name);
 
 	if (!zone) {
@@ -325,16 +300,15 @@ cell AMX_NATIVE_CALL SetChronoTimeZone(AMX* amx, const cell* params) {
 
 cell AMX_NATIVE_CALL GetChronoTimeZone(AMX* amx, const cell* params) {
 	Scripts& s = scripts();
-	IPawnScript* script = scriptOf(amx);
 	const time_zone* zone = serverZone();
 
-	if (script == nullptr || arguments(params) < 2) {
+	if (arguments(params) < 2) {
 		return 0;
 	}
 
 	s.output.assign(zone != nullptr ? zone->name() : std::string_view("UTC"));
 
-	return writeString(*script, params[1], params[2], s.output);
+	return writeString(amx, params[1], params[2], s.output);
 }
 
 const AMX_NATIVE_INFO natives[] = {
@@ -355,12 +329,8 @@ const AMX_NATIVE_INFO natives[] = {
 
 }
 
-void attach(IPawnComponent* pawn) {
-	scripts().pawn = pawn;
-}
-
-void registerNatives(IPawnScript& script) {
-	script.Register(natives, int(std::size(natives)));
+void registerNatives(AMX* amx) {
+	amx::Register(amx, natives, int(std::size(natives)));
 }
 
 }
