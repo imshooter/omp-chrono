@@ -93,7 +93,7 @@ Microseconds per call, measured on one computer with pawn-chrono and omp-chrono 
 
 ## Building
 
-CMake 3.19 or later fetches the open.mp SDK and the Pawn headers. The server is 32 bit, so Chrono must be too.
+CMake 3.19 or later fetches the open.mp SDK and the Pawn headers. The releases of the server are 32 bit, and Chrono must match it: `-A x64` builds it on Windows for the 64 bit server.
 
 On Windows, with Visual Studio 2022 or its Build Tools:
 
